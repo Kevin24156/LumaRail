@@ -1,0 +1,18 @@
+-- Optional hosted scheduler, not an automatic migration.
+-- Enable Supabase Cron (pg_cron) and pg_net. Create two Vault secrets in Dashboard:
+-- lumarail_worker_url = https://YOUR-DEPLOYMENT/api/worker
+-- lumarail_cron_secret = exact value of server-side CRON_SECRET (not service-role key)
+-- Verify /api/worker manually first. Then execute as admin in SQL Editor.
+select cron.schedule(
+  'lumarail-worker',
+  '* * * * *',
+  $$
+  select net.http_get(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'lumarail_worker_url'),
+    headers := jsonb_build_object('Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'lumarail_cron_secret')),
+    timeout_milliseconds := 65000
+  );
+  $$
+);
+-- To disable: select cron.unschedule('lumarail-worker');
+-- Check Cron job run history AND HTTP response status / Vercel invocation logs.
